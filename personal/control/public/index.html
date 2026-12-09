@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#111017" />
+    <meta name="application-name" content="Faye" />
+    <meta name="apple-mobile-web-app-title" content="Faye" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Faye · 通讯记录</title>
+    <link rel="icon" href="/assets/faye-mark.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/assets/faye-icon-180.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/faye.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body data-mobile-view="directory">
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="masthead-art" aria-hidden="true"></div>
+        <a class="brand" href="/" aria-label="Faye 首页">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <span class="brand-name"
+            ><span class="faye-word">Faye<span class="brand-period">.</span></span
+            ><small>SEE YOU, SPACE COWBOY</small></span
+          >
+        </a>
+        <span class="masthead-note" aria-hidden="true">A LITTLE TROUBLE.<br />A LOT OF POSSIBILITIES.</span>
+        <div class="connection" role="status">
+          <span id="connection-dot" class="connection-dot" aria-hidden="true"></span>
+          <span id="connection-label">正在连接</span>
+          <button id="refresh-all" class="ghost" type="button">刷新</button>
+        </div>
+      </header>
+
+      <nav class="mobile-tabs" aria-label="Faye 视图">
+        <button id="directory-tab" class="tab-button" type="button" aria-pressed="true">切换会话</button>
+        <button id="conversation-tab" class="tab-button" type="button" aria-pressed="false">当前对话</button>
+      </nav>
+
+      <div id="page-notice" class="notice" role="alert" hidden></div>
+      <main class="workspace-grid">
+        <aside class="directory-panel" aria-label="电脑、项目与会话目录">
+          <div class="character-card" aria-label="Faye Valentine 背景画面">
+            <span class="character-kicker">COWBOY BEBOP / 2071</span>
+            <div class="character-caption">
+              <span>FAYE VALENTINE</span>
+              <p>有事说事，赏金另算。</p>
+            </div>
+          </div>
+          <div class="panel-heading">
+            <div>
+              <span class="section-kicker">THE ARCHIVE</span>
+              <h1>会话档案</h1>
+              <p id="directory-summary">正在读取电脑与项目…</p>
+            </div>
+            <button id="new-project" class="secondary" type="button" disabled>新建项目</button>
+            <button class="push-toggle secondary" type="button" hidden>开启手机通知</button>
+          </div>
+          <label class="search-box" for="directory-search">
+            <span class="sr-only">搜索电脑、项目或会话</span>
+            <input
+              id="directory-search"
+              type="search"
+              placeholder="搜索名称、会话 ID 或路径"
+              autocomplete="off"
+            />
+          </label>
+          <details id="discovery-panel" class="discovery-panel" hidden>
+            <summary id="discovery-summary">本机历史 · 扫描范围与诊断</summary>
+            <div id="discovery-report"></div>
+          </details>
+          <div id="directory-tree" class="directory-tree"></div>
+          <p id="directory-empty" class="empty-directory" hidden>还没有符合条件的项目或会话。</p>
+          <div class="archive-footer" aria-hidden="true">
+            <span>STAY A LITTLE LONGER.</span><span>✦</span>
+          </div>
+        </aside>
+
+        <section class="conversation-panel" aria-label="会话聊天">
+          <div id="welcome" class="empty-state">
+            <span class="welcome-mark" aria-hidden="true">✦</span>
+            <h2 id="welcome-title">从一个会话开始</h2>
+            <p id="welcome-description">在左侧按电脑和项目选择会话，或为一个项目新建 Claude / Codex 会话。</p>
+            <button id="welcome-new-session" class="primary" type="button" disabled>新建会话</button>
+            <small id="welcome-note">打开会话即可查看历史，获取控制后才能操作。</small>
+          </div>
+
+          <div id="session-view" class="session-view" hidden>
+            <header class="session-header">
+              <span class="section-kicker">SESSION / COMMUNICATIONS</span>
+              <p id="session-breadcrumb" class="breadcrumb"></p>
+              <div class="title-row">
+                <button id="back-to-directory" class="back-button ghost" type="button" aria-label="返回会话列表">
+                  ‹
+                </button>
+                <span id="header-connection" class="connection-dot" aria-hidden="true"></span>
+                <h2 id="session-title">会话</h2>
+                <span id="session-provider" class="badge"></span>
+                <span id="session-status" class="badge muted"></span>
+              </div>
+              <details class="session-details">
+                <summary>会话信息与操作</summary>
+                <div class="session-toolbar">
+                  <button id="refresh-history-menu" class="ghost" type="button">刷新历史</button>
+                  <button class="push-toggle ghost" type="button" hidden>开启手机通知</button>
+                  <button id="copy-session-id" class="ghost" type="button">复制全局 ID</button>
+                  <button id="new-session" class="secondary" type="button">新建会话</button>
+                  <a id="legacy-link" class="secondary" target="_blank" rel="noopener noreferrer" hidden
+                    >打开原入口 ↗</a
+                  >
+                </div>
+                <dl id="session-metadata" class="metadata-grid"></dl>
+              </details>
+            </header>
+
+            <div class="history-toolbar">
+              <span id="history-summary" role="status">正在读取历史…</span>
+              <div>
+                <button id="load-more" class="ghost" type="button" hidden>加载更多历史</button>
+                <button id="refresh-history" class="ghost" type="button">刷新历史</button>
+              </div>
+            </div>
+            <p id="history-notice" class="history-notice" role="status" hidden></p>
+            <div id="message-list" class="message-list" aria-label="聊天记录" tabindex="0"></div>
+            <button id="jump-latest" class="jump-latest" type="button" hidden>跳到最新内容 ↓</button>
+            <div id="control-notice" class="control-notice">
+              <div>
+                <strong id="control-title">当前仅浏览</strong>
+                <p id="control-description">获取控制后，可发送消息、停止当前轮次或处理审批。</p>
+              </div>
+              <button id="attach-session" class="primary" type="button" hidden>在 Faye 里继续</button>
+              <button id="acquire-control" class="primary" type="button" disabled>获取控制</button>
+              <button id="release-control" class="secondary" type="button" hidden>释放控制</button>
+            </div>
+            <div id="approval-list" class="approval-list" aria-label="待处理审批"></div>
+            <div id="operation-panel" class="operation-panel" hidden>
+              <p id="operation-notice" class="notice" role="status" hidden></p>
+              <div id="operation-actions" class="operation-actions" hidden>
+                <button id="reconcile-refresh" class="secondary" type="button">刷新核对</button>
+                <button id="restore-draft" class="ghost" type="button">确认未执行，重新编辑</button>
+              </div>
+            </div>
+            <div id="run-status" class="run-status" role="status" aria-live="polite" hidden>
+              <span class="run-dot" aria-hidden="true"></span>
+              <span id="run-status-text"></span>
+              <span id="run-status-time" class="run-time"></span>
+            </div>
+
+            <form id="composer" class="composer">
+              <div id="image-previews" class="image-previews" hidden></div>
+              <label for="message-input" class="sr-only">发送给当前会话的消息</label>
+              <textarea
+                id="message-input"
+                rows="1"
+                enterkeyhint="enter"
+                maxlength="100000"
+                placeholder="获取控制后，在这里继续对话…"
+                disabled
+              ></textarea>
+              <div class="composer-options">
+                <button id="attach-image" class="attach-image" type="button" aria-label="添加图片" hidden>图片</button>
+                <input id="image-input" type="file" accept="image/*" multiple hidden />
+                <label for="permission-mode">本次权限</label>
+                <select id="permission-mode" disabled></select>
+                <span id="permission-description" class="form-note"></span>
+              </div>
+              <div class="composer-actions">
+                <span id="composer-hint">Enter 换行 · Ctrl / ⌘ + Enter 发送</span>
+                <div>
+                  <button id="interrupt" class="danger" type="button" disabled>停止当前轮次</button>
+                  <button id="send-message" class="primary" type="submit" disabled>发送</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+      <div id="toast" class="toast" role="status" hidden></div>
+    </div>
+
+    <dialog id="attach-dialog" class="modal-card" aria-labelledby="attach-dialog-title">
+      <form id="attach-form">
+        <h2 id="attach-dialog-title">在 Faye 里继续这个会话</h2>
+        <p class="attach-lead">
+          <strong id="attach-session-name"></strong>
+          <span id="attach-provider"></span>
+        </p>
+        <p class="form-note">
+          接入前，请确认电脑上原来的 Claude / Codex 已经不在运行这个会话（停止或关掉那个窗口即可）。接入后直接在这里发消息。
+        </p>
+        <details class="attach-more">
+          <summary>会话详情</summary>
+          <dl class="metadata-grid attach-metadata">
+            <dt>原生 ID</dt>
+            <dd id="attach-native-id"></dd>
+            <dt>工作目录</dt>
+            <dd id="attach-cwd"></dd>
+          </dl>
+        </details>
+        <p id="attach-form-error" class="notice" role="alert" hidden></p>
+        <div class="form-actions">
+          <button id="cancel-attach" class="secondary" type="button" data-close-dialog="attach-dialog">
+            取消
+          </button>
+          <button id="submit-attach" class="primary" type="submit">原任务已停止，接入</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="project-dialog" class="modal-card" aria-labelledby="project-dialog-title">
+      <form id="project-form">
+        <h2 id="project-dialog-title">新建项目</h2>
+        <p class="form-note">在所选电脑的受管根目录中新建项目文件夹。</p>
+        <div class="form-field">
+          <label for="project-executor">电脑与执行器</label
+          ><select id="project-executor" name="executorId" required></select>
+        </div>
+        <div class="form-field">
+          <label for="project-name">项目名称</label
+          ><input id="project-name" name="name" maxlength="80" placeholder="例如：个人网站" required />
+        </div>
+        <div class="form-field">
+          <label for="project-directory">文件夹名称</label
+          ><input
+            id="project-directory"
+            name="directoryName"
+            maxlength="80"
+            pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
+            placeholder="例如：personal-site"
+            required
+            autocomplete="off"
+          /><small class="form-note">使用字母、数字、点、下划线或连字符，不填写完整路径。</small>
+        </div>
+        <p id="project-form-error" class="notice" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="secondary" type="button" data-close-dialog="project-dialog">取消</button
+          ><button id="create-project" class="primary" type="submit">创建项目</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="session-dialog" class="modal-card" aria-labelledby="session-dialog-title">
+      <form id="session-form">
+        <h2 id="session-dialog-title">新建会话</h2>
+        <p class="form-note">创建后先查看会话；获取控制并发送消息后才开始执行。</p>
+        <div class="form-field">
+          <label for="session-project">所属项目</label
+          ><select id="session-project" name="projectId" required></select>
+        </div>
+        <div class="form-field">
+          <label for="session-provider-input">提供方</label
+          ><select id="session-provider-input" name="provider">
+            <option value="claude">Claude</option>
+            <option value="codex">Codex</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="session-name">会话名称</label
+          ><input id="session-name" name="title" maxlength="120" placeholder="例如：整理首页布局" />
+        </div>
+        <p id="session-form-error" class="notice" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="secondary" type="button" data-close-dialog="session-dialog">取消</button
+          ><button id="create-session" class="primary" type="submit">创建会话</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

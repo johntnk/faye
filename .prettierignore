@@ -1,0 +1,5 @@
+node_modules
+artifacts
+personal/private
+personal/portable/package-lock.json
+*.woff2

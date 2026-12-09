@@ -1,0 +1,25 @@
+{
+  "name": "faye",
+  "version": "1.0.0",
+  "description": "Faye: continue the Claude Code / Codex sessions on your Windows PC from your phone.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 personal/control/tests/*.test.mjs personal/portable/keepalive.test.mjs",
+    "test:conversation-ui": "node personal/control/tests/conversation-mobile-smoke.mjs",
+    "test:native-mobile": "node personal/control/tests/native-control-mobile-smoke.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "jose": "6.2.18"
+  },
+  "devDependencies": {
+    "prettier": "3.9.10",
+    "ws": "8.23.0"
+  }
+}

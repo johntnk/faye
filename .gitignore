@@ -1,0 +1,12 @@
+node_modules/
+artifacts/
+*.log
+.DS_Store
+
+# Your own credentials, tunnel tokens and keepalive configuration
+personal/private/
+.env
+.env.*
+
+# Optional background image you supply yourself (see personal/control/public/assets/ASSET_SOURCES.md)
+personal/control/public/assets/backdrop.jpg

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Faye",
+  "short_name": "Faye",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111017",
+  "theme_color": "#111017",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/assets/faye-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/faye-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/faye-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
