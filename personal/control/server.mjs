@@ -462,6 +462,10 @@ export async function startControlServer({
               throw new ControlError('invalid_approval', 400);
             command.approvalId = text(data.approvalId, 'approval_id', 300);
             command.allow = data.allow;
+          } else if (data.type === 'steer') {
+            // A message added to the turn that is already running (text only).
+            if (session.capabilities?.steer !== true) throw new ControlError('steer_not_supported', 400);
+            command.content = text(data.content, 'content', 100000);
           } else if (data.type !== 'interrupt') throw new ControlError('invalid_action', 400);
           const assertControl = () => {
             try {

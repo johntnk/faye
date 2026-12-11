@@ -161,6 +161,16 @@ export async function checkControlMobile({
       await until(`!document.querySelector('#send-message').disabled`, 'second native send');
       await evaluate(`document.querySelector('#send-message').click()`);
       await until(`!document.querySelector('#interrupt').disabled`, 'owned native run can stop');
+      // While the turn runs, the same composer adds a message to it ("插入").
+      await until(
+        `document.querySelector('#send-message').textContent.trim() === '插入' && !document.querySelector('#send-message').hidden`,
+        'insert button while running',
+      );
+      await call('Runtime.evaluate', { expression: `document.querySelector('#message-input').focus()` });
+      await call('Input.insertText', { text: 'native steer fixture' });
+      await until(`!document.querySelector('#send-message').disabled`, 'insert enabled');
+      await evaluate(`document.querySelector('#send-message').click()`);
+      await until(`document.querySelector('#message-input').value === ''`, 'inserted message accepted');
       await evaluate(`document.querySelector('#interrupt').click()`);
       await until(
         `document.querySelector('#session-status')?.innerText.includes('已停止')`,

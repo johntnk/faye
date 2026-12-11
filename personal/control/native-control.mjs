@@ -323,7 +323,7 @@ export class NativeControlAdapter extends NativeDiscoveryAdapter {
         reason: reason ?? current?.reason ?? null,
       };
       session.supportedPermissionModes = ['default', 'plan', 'acceptEdits', 'auto'];
-      session.capabilities = { approvals: true, images: true };
+      session.capabilities = { approvals: true, images: true, steer: true };
       session.canControl = attached || Boolean(run);
       session.availability = session.canControl ? 'online' : 'unknown';
       session.state =
@@ -576,6 +576,13 @@ export class NativeControlAdapter extends NativeDiscoveryAdapter {
     if (!run?.handle || run.completed) fail('no_owned_run');
     if (command.type === 'interrupt') {
       return (await run.handle.interrupt({ assertControl })) ?? { status: 'submitted' };
+    }
+    if (command.type === 'steer') {
+      if (typeof command.content !== 'string' || !command.content.trim()) fail('native_command_invalid', 400);
+      if (typeof run.handle.steer !== 'function') fail('native_steer_unsupported', 400);
+      const receipt = await run.handle.steer(command.content, { assertControl });
+      this.emit('session_event', { localId: id, kind: 'history_changed', data: {} });
+      return receipt ?? { status: 'submitted' };
     }
     if (command.type === 'approval') {
       if (!run.approvals.has(command.approvalId) || typeof command.allow !== 'boolean')

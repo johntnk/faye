@@ -71,6 +71,11 @@ function fixture(t) {
         assertControl();
         calls.push({ type: 'approval', provider, requestId, allow });
       },
+      async steer(text, { assertControl }) {
+        assertControl();
+        calls.push({ type: 'steer', provider, text });
+        return { status: 'submitted' };
+      },
       async close() {
         finish(true);
       },
@@ -455,4 +460,17 @@ test('phone photos travel from the HTTP API to the native turn and are deleted a
   f.active.get('claude').finish();
   for (let i = 0; i < 50 && existsSync(call.options.images[0].path); i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(existsSync(call.options.images[0].path), false, 'photo removed when the turn ends');
+});
+
+test('a message added while a Faye turn runs is steered into it; without a running turn it is refused', async (t) => {
+  const f = fixture(t);
+  await f.adapter.claim(id('codex'), { externalReleased: true });
+  await assert.rejects(() => f.adapter.dispatch(id('codex'), { type: 'steer', content: 'extra' }), { code: 'no_owned_run' });
+  await f.adapter.dispatch(id('codex'), turn());
+  const snapshot = (await f.adapter.snapshot()).sessions.find((s) => s.provider === 'codex');
+  assert.equal(snapshot.capabilities.steer, true);
+  await assert.rejects(() => f.adapter.dispatch(id('codex'), { type: 'steer', content: '  ' }), { code: 'native_command_invalid' });
+  assert.equal((await f.adapter.dispatch(id('codex'), { type: 'steer', content: 'Also run the tests.' })).status, 'submitted');
+  assert.deepEqual(f.calls.at(-1), { type: 'steer', provider: 'codex', text: 'Also run the tests.' });
+  assert.equal(f.calls.filter((c) => c.type === 'send').length, 1, 'no second turn was started');
 });

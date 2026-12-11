@@ -118,6 +118,13 @@ export async function startClaudeTurn(input, hooks = {}) {
   let stopRequested = false;
   let emittedText = false;
   let currentMessageId;
+  // Mid-turn messages: queued for the input stream. `assistantSeq` counts assistant frames so a
+  // message sent after the model's last output (not yet seen) keeps the turn open for its answer.
+  const steerQueue = [];
+  let steerWake = null;
+  let assistantSeq = 0;
+  let unseenSteerAfter = -1;
+  let lateSteerTimer = null;
   let unidentifiedStream = false;
   const streamedMessages = new Set();
   const assistantFrames = new Set();
@@ -250,8 +257,14 @@ export async function startClaudeTurn(input, hooks = {}) {
           : content,
       },
     };
-    // Keep streaming input alive for interrupt / canUseTool until this turn ends.
-    await inputClosed.promise;
+    // Keep streaming input alive for interrupt / canUseTool until this turn ends, and pass on
+    // messages the owner adds while the turn runs (Claude merges them into the same turn).
+    while (!finished) {
+      while (steerQueue.length && !finished) yield steerQueue.shift();
+      if (finished) break;
+      await Promise.race([inputClosed.promise, new Promise((resolve) => (steerWake = resolve))]);
+      steerWake = null;
+    }
   }
 
   try {
@@ -336,6 +349,11 @@ export async function startClaudeTurn(input, hooks = {}) {
           }
         } else if (message.type === 'assistant') {
           if (message.error) continue;
+          assistantSeq++;
+          if (lateSteerTimer) {
+            clearTimeout(lateSteerTimer);
+            lateSteerTimer = null;
+          }
           const text = (message.message?.content ?? [])
             .filter((part) => part.type === 'text' && typeof part.text === 'string')
             .map((part) => part.text)
@@ -351,7 +369,20 @@ export async function startClaudeTurn(input, hooks = {}) {
           unidentifiedStream = false;
         } else if (message.type === 'result') {
           if (message.session_id !== nativeId) finish(unsuccessful('claude_session_identity_missing'));
-          else {
+          else if (unseenSteerAfter >= 0 && unseenSteerAfter >= assistantSeq && !stopRequested) {
+            // A message arrived after the model's last output: Claude answers it in a follow-up
+            // run of the same session. Keep going; if nothing follows, end with this result.
+            unseenSteerAfter = -1;
+            const pending = message;
+            lateSteerTimer = setTimeout(() => {
+              if (!finished) {
+                const ok = pending.subtype === 'success' && pending.is_error === false;
+                finish({ success: ok, aborted: false, exitCode: ok ? 0 : 1, ...(ok ? {} : { errorCode: 'claude_provider_failed' }) });
+              }
+            }, 30000);
+            continue;
+          } else {
+            if (lateSteerTimer) clearTimeout(lateSteerTimer);
             const success = message.subtype === 'success' && message.is_error === false && !stopRequested;
             if (success && !emittedText) chunk(message.result);
             finish({
@@ -390,6 +421,21 @@ export async function startClaudeTurn(input, hooks = {}) {
         if (!finished) state('needs-reconcile');
         return { status: 'unknown' };
       }
+    },
+    steer(text, { assertControl: check = assertControl } = {}) {
+      if (finished || !dispatched) fail('claude_turn_not_running');
+      if (typeof text !== 'string' || !text.trim()) fail('claude_steer_invalid', { status: 400 });
+      assertNow(check);
+      unseenSteerAfter = assistantSeq;
+      steerQueue.push({
+        type: 'user',
+        session_id: nativeId,
+        uuid: randomUUID(),
+        parent_tool_use_id: null,
+        message: { role: 'user', content: text },
+      });
+      steerWake?.();
+      return { status: 'submitted' };
     },
     approve(requestId, allow, { assertControl: check = assertControl } = {}) {
       const item = pending.get(requestId);

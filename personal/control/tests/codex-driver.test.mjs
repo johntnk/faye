@@ -60,6 +60,9 @@ input.on('line',line=>{
   send({method:'item/agentMessage/delta',params:{threadId:'wrong-thread',turnId,itemId:'foreign',delta:'FOREIGN'}});
   note('item/agentMessage/delta',{turnId:'old-turn',itemId:'old',delta:'OLD TURN'});
   if(!['hold','interrupt-timeout'].includes(mode))setTimeout(()=>{terminal();terminal();},10);
+ }else if(frame.method==='turn/steer'){
+  if(frame.params.expectedTurnId!==turnId){send({id:frame.id,error:{code:-32600,message:'no active turn'}});return;}
+  reply(frame.id,{turnId});note('item/agentMessage/delta',{turnId,itemId:'assistant-2',delta:'Steered answer'});setTimeout(()=>terminal(),10);
  }else if(frame.method==='turn/interrupt'){
   if(mode==='interrupt-timeout')return;
   reply(frame.id,{});terminal('interrupted');
@@ -560,4 +563,20 @@ test('full auto gives Codex full access with approvals turned off, only when cho
   assert.equal(resumed.approvalPolicy, 'never');
   assert.equal(turn.approvalPolicy, 'never');
   assert.deepEqual(turn.sandboxPolicy, { type: 'dangerFullAccess' });
+});
+
+test('a message added mid-turn is steered into the active turn, never started as a new turn', async (t) => {
+  const f = fixture(t, 'hold');
+  const handle = await startCodexTurn(f.options, f.hooks);
+  await assert.rejects(() => handle.steer('   '), { code: 'codex_steer_invalid' });
+  assert.equal((await handle.steer('Also check the tests.')).status, 'submitted');
+  const result = await handle.done;
+  assert.equal(result.success, true);
+  assert.deepEqual(f.frames().find((frame) => frame.method === 'turn/steer').params, {
+    threadId: 'existing-thread',
+    expectedTurnId: 'new-turn',
+    input: [{ type: 'text', text: 'Also check the tests.' }],
+  });
+  assert.equal(f.frames().filter((frame) => frame.method === 'turn/start').length, 1);
+  await assert.rejects(() => handle.steer('too late'), { code: 'codex_turn_not_running' });
 });

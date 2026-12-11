@@ -39,7 +39,8 @@ append('user', 'SYNTHETIC original question');
 append('assistant', 'SYNTHETIC report from the existing native session');
 let turns = 0,
   approvals = 0,
-  interrupts = 0;
+  interrupts = 0,
+  steers = 0;
 const app = await startDiscoveryWorkbench(config, {
   env,
   startTurn: async (provider, options) => {
@@ -75,6 +76,12 @@ const app = await startDiscoveryWorkbench(config, {
         finish();
         return { status: 'submitted' };
       },
+      async steer(text, { assertControl }) {
+        assertControl();
+        assert.equal(text, 'native steer fixture');
+        steers++;
+        return { status: 'submitted' };
+      },
       async interrupt({ assertControl }) {
         assertControl();
         interrupts++;
@@ -93,6 +100,8 @@ try {
   assert.equal(turns, 2);
   assert.equal(approvals, 1);
   assert.equal(interrupts, 1);
+  assert.equal(steers, 1, 'one message inserted into the running turn');
+  assert.equal(turns, 2, 'inserting did not start a new turn');
   writeFileSync(
     join(root, 'result.json'),
     JSON.stringify(

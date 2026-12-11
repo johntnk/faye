@@ -122,16 +122,25 @@
       renderControls();
     }
   }
+  // A session's own last choice wins; a session never used from Faye starts with the owner's
+  // most recent choice anywhere, instead of silently falling back to "default".
   function storedPermission(id) {
     try {
-      return localStorage.getItem('personal-workbench:permission:' + id) || '';
+      return (
+        localStorage.getItem('personal-workbench:permission:' + id) ||
+        localStorage.getItem('personal-workbench:permission:last') ||
+        ''
+      );
     } catch {
       return '';
     }
   }
   function storePermission(id, mode) {
     try {
-      if (id && mode) localStorage.setItem('personal-workbench:permission:' + id, mode);
+      if (id && mode) {
+        localStorage.setItem('personal-workbench:permission:' + id, mode);
+        localStorage.setItem('personal-workbench:permission:last', mode);
+      }
     } catch {}
   }
   function normalizedText(value) {
@@ -869,6 +878,13 @@
     const remembered = storedPermission(session?.id);
     if (remembered && permissionModes(session).includes(remembered)) select.value = remembered;
   }
+  function isSteering(session = selected()) {
+    return Boolean(
+      session?.capabilities?.steer === true &&
+      runningStates.has(session.state) &&
+      (!isDiscovered(session) || hasOwnedNativeRun(session)),
+    );
+  }
   function isWritable(session = selected()) {
     return Boolean(
       session?.canControl === true &&
@@ -1034,15 +1050,22 @@
     $('acquire-control').disabled = !writable || !state.connected || Boolean(otherController) || state.busy;
     $('release-control').disabled = state.busy;
     $('message-input').disabled = !ready || discovered;
-    $('message-input').placeholder = ready ? '输入消息，继续当前会话…' : '获取控制后，在这里继续对话…';
+    $('message-input').placeholder = isSteering(session)
+      ? '任务进行中，可插入补充说明…'
+      : ready
+        ? '输入消息，继续当前会话…'
+        : '获取控制后，在这里继续对话…';
     $('permission-mode').disabled = !ready || state.busy || discovered;
     $('permission-mode').dataset.auto = $('permission-mode').value === 'auto' ? session?.provider || 'auto' : '';
     const imagesSupported = session?.capabilities?.images === true && !discovered;
     $('attach-image').hidden = !imagesSupported;
     $('attach-image').disabled = !ready || attachmentsFor().length >= 4;
     const running = runningStates.has(session?.state);
-    $('send-message').disabled =
-      !ready ||
+    // While a Faye-started turn runs, the send button adds the message to that turn.
+    const steering = isSteering(session);
+    $('send-message').disabled = steering
+      ? !owned || state.busy || uncertain || !$('message-input').value.trim() || attachmentsFor().length > 0
+      : !ready ||
       discovered ||
       state.busy ||
       running ||
@@ -1053,8 +1076,11 @@
     $('interrupt').disabled =
       !owned || state.busy || !running || uncertain || (isDiscovered(session) && !ownedRun);
     $('interrupt').hidden = !running;
-    $('send-message').hidden = running && !$('interrupt').disabled;
-    text('send-message', state.busy && state.pending.get(session?.id)?.status === 'sending' ? '发送中…' : '发送');
+    $('send-message').hidden = running && !$('interrupt').disabled && !steering;
+    text(
+      'send-message',
+      steering ? (state.busy ? '插入中…' : '插入') : state.busy && state.pending.get(session?.id)?.status === 'sending' ? '发送中…' : '发送',
+    );
     text('interrupt', isDiscovered(session) ? '停止 Faye 轮次' : '停止当前轮次');
     text(
       'permission-description',
@@ -1858,7 +1884,7 @@
   async function performAction(type, extra = {}) {
     const session = selected();
     if (!session || !canOperate(session) || state.busy || state.uncertain.has(session.id)) return;
-    if (isReadOnlyDiscovery(session) && type !== 'interrupt') return;
+    if (isReadOnlyDiscovery(session) && type !== 'interrupt' && type !== 'steer') return;
     if (type === 'interrupt' && isDiscovered(session) && !hasOwnedNativeRun(session)) return;
     if (type === 'send' && !permissionModes(session).includes(extra.permissionMode)) return;
     const lease = state.lease;
@@ -1902,6 +1928,14 @@
       }
       if (type === 'approval') approvalsFor(session.id).delete(extra.approvalId);
       if (type === 'interrupt') toast('已发出停止请求，等待会话确认');
+      if (type === 'steer') {
+        state.drafts.delete(session.id);
+        if (state.selectedId === session.id) {
+          $('message-input').value = '';
+          autoSize();
+        }
+        toast('已插入当前这一轮，会在下一步被看到');
+      }
       if (data.snapshot) applySnapshot(data.snapshot);
     } catch (error) {
       const message = readableError(error);
@@ -2311,6 +2345,9 @@
           ? '⚠ Codex 全自动：完整权限，不再审批，命令和改文件都会直接执行。这个会话会一直保持该选项，直到你改回来。'
           : '⚠ Claude 全自动：没有沙箱，命令和改文件都会直接执行。这个会话会一直保持该选项，直到你改回来。',
       );
+    // The mode is fixed when a turn is sent; say so when it is changed mid-turn.
+    if (runningStates.has(selected()?.state))
+      notice('operation-notice', '当前这一轮仍按发送时的权限运行；新选的权限从下一条消息开始生效。');
     renderControls();
   });
   $('message-input').addEventListener('input', () => {
@@ -2335,6 +2372,18 @@
     // A photo on its own still needs a line of text for the model.
     const content = $('message-input').value.trim() || (images.length ? '请看这张图片。' : '');
     const permissionMode = $('permission-mode').value;
+    if (isSteering()) {
+      if (images.length) {
+        notice('operation-notice', '任务进行中只能插入文字；图片请在这一轮结束后发送。');
+        return;
+      }
+      if (!canOperate() && !(await acquireControl(true))) {
+        notice('operation-notice', `没能获取控制，消息未插入。${state.acquireError || ''}`.trim());
+        return;
+      }
+      void performAction('steer', { content });
+      return;
+    }
     if (!canOperate()) {
       text('send-message', '获取控制…');
       const acquired = await acquireControl(true);

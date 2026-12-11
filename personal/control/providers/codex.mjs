@@ -560,6 +560,18 @@ class CodexTurn {
     );
     return { status: 'submitted' };
   }
+  /** Add a message to the running turn (Codex merges it at its next step). */
+  async steer(text, { assertControl } = {}) {
+    if (this.terminal || !this.turnId) throw new CodexDriverError('codex_turn_not_running');
+    if (typeof text !== 'string' || !text.trim()) throw new CodexDriverError('codex_steer_invalid');
+    const result = await this.request(
+      'turn/steer',
+      { threadId: this.threadId, expectedTurnId: this.turnId, input: [{ type: 'text', text }] },
+      { mutating: true, assertControl },
+    );
+    if (result?.turnId && result.turnId !== this.turnId) throw new CodexDriverError('codex_turn_identity_mismatch');
+    return { status: 'submitted' };
+  }
   async approve(requestId, allow, { assertControl } = {}) {
     const approval = this.approvals.get(requestId);
     if (typeof allow !== 'boolean' || !approval || approval.turnId !== this.turnId || this.terminal)

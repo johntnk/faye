@@ -42,6 +42,7 @@ function fixture(scenario, extras = {}) {
     capture.calls++;
     capture.request = request;
     const stream = request.prompt[Symbol.asyncIterator]();
+    capture.stream = stream;
     return {
       async *[Symbol.asyncIterator]() {
         if (capture.beforePrompt) await capture.beforePrompt();
@@ -531,4 +532,58 @@ test('full auto still asks the owner for interactive questions', async () => {
   const handle = await startClaudeTurn(f.input, { query: f.query });
   await bounded(handle.done);
   assert.equal(f.events.filter((e) => e.kind === 'approval').length, 1);
+});
+
+const assistantText = (text, id) => ({
+  type: 'assistant',
+  session_id: nativeId,
+  parent_tool_use_id: null,
+  uuid: id,
+  message: { id, role: 'assistant', content: [{ type: 'text', text }] },
+});
+
+test('a message added mid-turn goes into the same Claude turn through the input stream', async () => {
+  const seen = deferred();
+  const f = fixture(async function* ({ capture, prompts }) {
+    yield assistantText('Working on it.', 'a1');
+    const next = await capture.stream.next();
+    prompts.push(next.value);
+    seen.resolve();
+    yield assistantText('Also done: the extra request.', 'a2');
+    yield success();
+  });
+  const handle = await startClaudeTurn(f.input, { query: f.query });
+  await new Promise((done) => setTimeout(done, 20));
+  assert.throws(() => handle.steer('  '), { code: 'claude_steer_invalid' });
+  assert.equal(handle.steer('Please also update the README.').status, 'submitted');
+  await bounded(seen.promise);
+  const result = await bounded(handle.done);
+  assert.equal(result.success, true);
+  assert.equal(f.prompts.length, 2);
+  assert.equal(f.prompts[1].message.content, 'Please also update the README.');
+  assert.equal(f.prompts[1].session_id, nativeId);
+  assert.throws(() => handle.steer('too late'), { code: 'claude_turn_not_running' });
+});
+
+test('a message sent after the final output keeps the turn open until Claude answers it', async () => {
+  const steered = deferred();
+  const f = fixture(async function* ({ capture, prompts }) {
+    yield assistantText('First answer.', 'b1');
+    await steered.promise;
+    yield success({ result: 'First answer.' });
+    const next = await capture.stream.next();
+    prompts.push(next.value);
+    yield assistantText('Answer to the late message.', 'b2');
+    yield success({ result: 'Answer to the late message.' });
+  });
+  const handle = await startClaudeTurn(f.input, { query: f.query });
+  await new Promise((done) => setTimeout(done, 20));
+  handle.steer('One more thing.');
+  steered.resolve();
+  const result = await bounded(handle.done);
+  assert.equal(result.success, true);
+  assert.equal(f.prompts[1].message.content, 'One more thing.');
+  const text = f.events.filter((e) => e.kind === 'chunk').map((e) => e.data.text).join('');
+  assert.match(text, /Answer to the late message./);
+  assert.equal(f.events.filter((e) => e.kind === 'completed').length, 1);
 });
